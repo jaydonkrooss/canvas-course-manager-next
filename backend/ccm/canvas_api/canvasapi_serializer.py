@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .constants import ALLOWED_ROLES, MAX_ALLOWED_ENROLLMENTS
+from .constants import ALLOWED_ROLES, MAX_ALLOWED_ENROLLMENTS, MAX_EXCLUSION_LIST_ENTRIES
 
 class CourseSerializer(serializers.Serializer):
     # Define the fields you want to update. Adjust fields according to the Canvas API.
@@ -90,6 +90,13 @@ class CrosslistSectionsSerializer(serializers.Serializer):
         if len(sectionIds) != len(set(sectionIds)):
             raise serializers.ValidationError("Duplicate section IDs are not allowed.")
         return data
+
+class BulkUnenrollRequestSerializer(serializers.Serializer):
+    sectionId = serializers.IntegerField(min_value=1)
+    # Uniqnames or emails of students to keep enrolled
+    exclusionList = serializers.ListField(
+        child=serializers.CharField(max_length=255), required=False, default=list, max_length=MAX_EXCLUSION_LIST_ENTRIES
+    )
 
 class CanvasObjectROSerializer(serializers.BaseSerializer):
     """

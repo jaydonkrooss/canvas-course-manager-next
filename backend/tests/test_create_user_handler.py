@@ -2,7 +2,7 @@ from django.test import TestCase, Client
 from unittest.mock import patch, MagicMock
 from backend.ccm.canvas_api.canvas_create_user_handler import CanvasCreateUserHandler
 from rest_framework import status
-from canvasapi.exceptions import BadRequest
+from canvasapi.exceptions import BadRequest, Forbidden
 
 class CreateUserHandlerTests(TestCase):
     
@@ -225,4 +225,25 @@ class CreateUserHandlerTests(TestCase):
         expected = self.create_invitation_response_scenarios()["mixed_user_creation_and_invitation_outcomes_response"]
         self.assertEqual(response.data, expected)
 
+    @patch('backend.ccm.canvas_api.canvas_create_user_handler.CanvasCreateUserHandler.create_users')
+    @patch('backend.ccm.canvas_api.canvas_create_user_handler.CanvasCreateUserHandler.is_external_users_invitation_success')
+    def test_user_creation_failure_reports_the_canvas_error_status(self, mock_invite_success, mock_create_users):
+        from backend.ccm.canvas_api.canvas_create_user_handler import HTTPAPIError
+        mock_create_users.return_value = [
+            HTTPAPIError("bulk1_user+mailinator.com", Forbidden("Not allowed to create users")),
+            HTTPAPIError("bulk2_user+mailinator.com", Forbidden("Not allowed to create users"))
+        ]
+        mock_invite_success.return_value = False
 
+        payload = {
+            "users": [
+                {"email": "bulk1_user@mailinator.com", "givenName": "Bulk1", "surname": "User"},
+                {"email": "bulk2_user@mailinator.com", "givenName": "Bulk2", "surname": "User"}
+            ]
+        }
+        response = self.client.post(self.url, payload, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            [user["userCreated"]["canvasStatusCode"] for user in response.data["data"]],
+            [403, 403]
+        )
